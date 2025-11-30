@@ -9,3 +9,8 @@ export interface CaptureResult {
   completedAt: string;
   apiResponse: CaptureApiPayload;
 }
+
+export interface RecognitionSummary {
+  label: string;
+  names: string[];
+}

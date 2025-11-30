@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import RoomCodeScreen from './pages/RoomCodeScreen';
 import CameraScreen from './pages/CameraScreen';
 import CaptureResultScreen from './pages/CaptureResultScreen';
-import type { CaptureResult, CaptureApiPayload } from './types/capture';
+import type { CaptureResult, CaptureApiPayload, RecognitionSummary } from './types/capture';
 
 type Screen = 'room-code' | 'camera' | 'result';
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:5000';
@@ -65,12 +65,64 @@ const evaluateCaptureStatus = (payload: CaptureApiPayload): { shouldContinue: bo
   return { shouldContinue, shouldTriggerAlarm };
 };
 
+const deriveRecognitionSummary = (payload: CaptureApiPayload): RecognitionSummary | null => {
+  if (!payload || typeof payload !== 'object') {
+    return null;
+  }
+
+  const detections = toDetectionRecords(payload.data);
+  if (detections.length === 0) {
+    return null;
+  }
+
+  const primaryDetection = detections[0];
+  const labelRaw = (primaryDetection as { label?: unknown }).label;
+  const label = typeof labelRaw === 'string' && labelRaw.trim().length > 0 ? labelRaw.trim() : 'Unknown';
+
+  const recognizedRaw =
+    (primaryDetection as { recognized_faces?: unknown }).recognized_faces ??
+    (primaryDetection as { recognizedFaces?: unknown }).recognizedFaces ??
+    (primaryDetection as { recognitions?: unknown }).recognitions;
+
+  const faces = Array.isArray(recognizedRaw)
+    ? recognizedRaw.filter((face): face is DetectionRecord => Boolean(face) && typeof face === 'object')
+    : [];
+
+  const matchedNames = faces
+    .filter((face) => {
+      const resultRaw = (face as { result?: unknown }).result;
+      const isMatchRaw = (face as { isMatch?: unknown }).isMatch;
+      const resultText = typeof resultRaw === 'string' ? resultRaw.trim().toUpperCase() : '';
+      const isMatch = isMatchRaw === true;
+      return isMatch || resultText === 'OK';
+    })
+    .map((face) => {
+      const candidate = face as Record<string, unknown>;
+      const nameCandidates = [
+        typeof candidate.name_of_person === 'string' ? candidate.name_of_person : null,
+        typeof candidate.name === 'string' ? candidate.name : null,
+        typeof candidate.full_name === 'string' ? candidate.full_name : null,
+      ];
+      const selected = nameCandidates.find((value) => Boolean(value && value.trim().length > 0));
+      return selected ? selected.trim() : null;
+    })
+    .filter((value): value is string => Boolean(value));
+
+  if (matchedNames.length === 0) {
+    return null;
+  }
+
+  const uniqueNames = Array.from(new Set(matchedNames));
+  return { label, names: uniqueNames };
+};
+
 const App = () => {
   const [screen, setScreen] = useState<Screen>('room-code');
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [captureResult, setCaptureResult] = useState<CaptureResult | null>(null);
   const [cameraSession, setCameraSession] = useState(0);
   const [shouldAlarm, setShouldAlarm] = useState(false);
+  const [lastRecognition, setLastRecognition] = useState<RecognitionSummary | null>(null);
   const alarmAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const sendAlert = useCallback((room: string, alertStatus: boolean) => {
@@ -133,17 +185,24 @@ const App = () => {
     setCaptureResult(null);
     setCameraSession((previous) => previous + 1);
     setShouldAlarm(false);
+    setLastRecognition(null);
     sendAlert(code, false);
     setScreen('camera');
   };
 
   const handleCaptureComplete = (result: CaptureResult) => {
     const evaluation = evaluateCaptureStatus(result.apiResponse);
+    const recognitionSummary = deriveRecognitionSummary(result.apiResponse);
     setCaptureResult(result);
     setShouldAlarm(evaluation.shouldTriggerAlarm);
     if (roomCode) {
       const alertStatus = evaluation.shouldTriggerAlarm;
       sendAlert(roomCode, alertStatus);
+    }
+    if (evaluation.shouldContinue) {
+      setLastRecognition(recognitionSummary);
+    } else {
+      setLastRecognition(null);
     }
     if (evaluation.shouldContinue) {
       if (roomCode) {
@@ -161,6 +220,7 @@ const App = () => {
     setRoomCode(null);
     setCaptureResult(null);
     setShouldAlarm(false);
+    setLastRecognition(null);
   };
 
   const handleRecapture = () => {
@@ -170,6 +230,7 @@ const App = () => {
     setCaptureResult(null);
     setCameraSession((previous) => previous + 1);
     setShouldAlarm(false);
+    setLastRecognition(null);
     sendAlert(roomCode, false);
     setScreen('camera');
   };
@@ -181,6 +242,7 @@ const App = () => {
         roomCode={roomCode}
         onCaptureComplete={handleCaptureComplete}
         onCancel={handleRestart}
+        lastRecognition={lastRecognition}
       />
     );
   }

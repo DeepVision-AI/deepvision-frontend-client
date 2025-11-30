@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CaptureResult } from '../types/capture';
+import type { CaptureResult, RecognitionSummary } from '../types/capture';
 
 interface CameraScreenProps {
   roomCode: string;
   onCaptureComplete: (result: CaptureResult) => void;
   onCancel: () => void;
+  lastRecognition?: RecognitionSummary | null;
 }
 
 type CaptureState = 'idle' | 'countdown' | 'capturing' | 'success' | 'error';
@@ -12,7 +13,7 @@ type CaptureState = 'idle' | 'countdown' | 'capturing' | 'success' | 'error';
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:5000';
 const COUNTDOWN_SECONDS = 12;
 
-const CameraScreen = ({ roomCode, onCaptureComplete, onCancel }: CameraScreenProps) => {
+const CameraScreen = ({ roomCode, onCaptureComplete, onCancel, lastRecognition = null }: CameraScreenProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const countdownIntervalRef = useRef<number | null>(null);
@@ -20,6 +21,8 @@ const CameraScreen = ({ roomCode, onCaptureComplete, onCancel }: CameraScreenPro
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS);
   const [state, setState] = useState<CaptureState>('idle');
   const [error, setError] = useState<string | null>(null);
+  const hasRecognition = Boolean(lastRecognition && lastRecognition.names.length > 0);
+  const recognizedNames = hasRecognition && lastRecognition ? lastRecognition.names.join(', ') : '';
 
   const cleanupTimers = useCallback(() => {
     if (countdownIntervalRef.current) {
@@ -173,6 +176,13 @@ const CameraScreen = ({ roomCode, onCaptureComplete, onCancel }: CameraScreenPro
           <video ref={videoRef} autoPlay playsInline muted />
           {state !== 'success' && state !== 'error' && (
             <div className="countdown-chip">{countdown}</div>
+          )}
+          {hasRecognition && (
+            <div className="recognition-chip">
+              <span className="recognition-chip__eyebrow">Recognized</span>
+              <strong className="recognition-chip__name">{recognizedNames}</strong>
+              <span className="recognition-chip__label">Label: {lastRecognition?.label ?? 'Unknown'}</span>
+            </div>
           )}
         </div>
 

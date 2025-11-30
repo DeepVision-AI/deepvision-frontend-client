@@ -162,6 +162,42 @@ button {
   letter-spacing: 0.08em;
 }
 
+.recognition-chip {
+  position: absolute;
+  top: 1.25rem;
+  right: 1.25rem;
+  max-width: min(260px, 70%);
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.9rem;
+  background: rgba(22, 163, 74, 0.18);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  color: rgba(236, 253, 245, 0.9);
+  text-align: right;
+  backdrop-filter: blur(8px);
+}
+
+.recognition-chip__eyebrow {
+  display: block;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(134, 239, 172, 0.8);
+}
+
+.recognition-chip__name {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.recognition-chip__label {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: rgba(209, 250, 229, 0.85);
+}
+
 .capture-status {
   padding: 1.15rem 1.4rem;
   border-radius: 1rem;
